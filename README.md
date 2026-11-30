@@ -28,120 +28,64 @@
 
 | 依赖 | 版本 | 说明 |
 |---|---|---|
-| Node.js | 24.9+ | DSH Host 运行时 |
-| pnpm | 10+ | 包管理 |
-| JDK | Corretto 17 | 本地 Java 服务使用；版本由 `contracts/jdk.lock.json` 锁定 |
+| DeepSeek Harness | 0.2.2-rc.3 / 0.2.2-rc.5 | 插件宿主 |
+| Node.js | 24.9+ | DSH Host 运行时；桌面版使用自带运行时 |
+| pnpm | 11.25.0 | 本仓开发与构建 |
+| Java | 17 | 插件启用时自动检测，缺少时下载锁定的 Corretto 17 |
 
-目录结构：本工程与官方 Harness 同级。
-
-```
-workspace/
-├── deepseek-harness/     # 官方 Harness，不修改
-└── hgdb-agent-suite/     # 本工程
-```
+本仓包含插件源码、预构建产物、截图和 `runtime/hgdb-service.jar`。安装使用不依赖其他源码仓库。
 
 ### 2.2 从源码构建
 
-按顺序执行，前一步失败不要继续：
-
 ```bash
-# 1. Harness
-cd deepseek-harness
+git clone --single-branch --branch main https://github.com/HighgoSoftware/dsh-hgdb-workbench.git
+cd dsh-hgdb-workbench
 pnpm install --frozen-lockfile
-pnpm run build
-
-# 2. 后端（Java 17）
-cd ../hgdb-agent-suite
-./scripts/build-java.sh test package
-
-# 3. 插件前端
-cd dsh-plugin
-pnpm install --frozen-lockfile
-pnpm run build
 pnpm run typecheck
-pnpm test
-
-# 4. 注册插件并启动
-cd ..
-./scripts/install-plugin.sh
-./scripts/start.sh
+pnpm run build
+node scripts/verify-service.mjs
+pnpm pack
 ```
 
-`build-java.sh test package` 会跑完整后端测试。只想快速出包可加 `-DskipTests`。
+构建产物位于 `dist/`，安装包包含本仓锁定的 Java 服务。更新 JAR 时须同步版本、文件大小与 SHA256 清单，再执行制品校验。
 
 ### 2.3 启动
 
-```bash
-./scripts/start.sh
-```
+在 Harness 的「插件 → 添加插件」中输入本地仓库目录或构建出的 `.tgz` 安装包路径，安装后选择「立即启用」。
 
-终端会打印一行登录链接：
-
-```
-dsh web: http://192.168.x.x:3080/?token=xxxxxxxx
-```
-
-打开该链接，登录后从左侧选择「HGDB 工作台」。
-
-> **令牌是一次性的**：链接里的 `token` 由 Host 每次启动随机生成，不会写入源码或日志文件。重启后必须使用新链接，直接刷新旧链接会被拒绝。
-
-停止服务在启动终端按 `Ctrl+C`，Java 进程随之退出，`.data` 下的持久化数据保留。
+从左侧进入「HGDB 工作台」。插件会自动检测 Java、启动随包服务并初始化 SQLite；首次需要下载 Java 时，页面显示准备进度。
 
 ### 2.4 从插件市场安装
 
-桌面版在「插件 → 添加插件」中输入以下公仓地址即可安装，安装完成后选择「立即启用」：
+桌面版在「插件 → 添加插件」中输入 npm 包名并选择 npm 官方源，安装完成后选择「立即启用」：
 
 ```text
-https://github.com/1620404793/dsh-hgdb-workbench.git#feature_hg
+dsh-hgdb-workbench@0.1.1
 ```
 
-也可通过 CLI 安装到指定 profile：
+也可使用公司仓库地址安装 `main` 分支：
 
-```bash
-dsh plugin --profile <profile> add 'https://github.com/1620404793/dsh-hgdb-workbench.git#feature_hg'
+```text
+https://github.com/HighgoSoftware/dsh-hgdb-workbench.git#main
 ```
 
-发行包名为 `dsh-hgdb-workbench`。发布到 npm 后，可在目标 Harness profile 中执行：
+CLI 安装到指定 profile：
 
 ```bash
-dsh plugin --profile <profile> add dsh-hgdb-workbench@0.1.1
+dsh plugin --profile <profile> add dsh-hgdb-workbench@0.1.1 --registry https://registry.npmjs.org
 ```
 
 Java 服务 JAR 随插件安装，不需要启动后再次下载。JDK 不随主包分发：插件安装并启用后，优先使用显式配置、受管缓存、`JAVA_HOME` 或系统 PATH 中经过版本与 CPU 架构检查的 Java 17；没有兼容 Java 时，自动按当前系统和 CPU 架构下载、校验并装配锁定的 Corretto 17，然后启动服务并初始化 SQLite，无需点击安装按钮。首次准备需要联网，页面显示进度；失败后可重试。JDK 保存在独立缓存中，不修改系统 Java 或 PATH，重新启用时直接复用。
 
 JDK 版本及下载校验信息由 `contracts/jdk.lock.json` 锁定。服务 JAR 的大小和 SHA256 记录在 `contracts/runtime.lock.json`，启动前再次校验。
 
-支持平台：`darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64`、`win32-x64`。Linux 使用 glibc；其他系统或 CPU 不在当前发行清单内。数据库和 `credential.key` 继续保存在插件安装目录之外的 `~/.hgdb/data`。
+支持平台：`darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64`、`win32-x64`。Linux 使用 glibc；其他系统或 CPU 不在当前发行清单内。数据库和 `credential.key` 保存在插件安装目录之外的 `~/.hgdb/data`。
 
 ### 2.5 卸载插件与数据
 
-**在插件页移除插件不会删除用户数据**，这是有意设计：插件装在 profile 的 `node_modules` 下，数据在 `~/.hgdb/data`，两者互不引用。升级、卸载重装都不该丢数据源和任务历史。
+在 Harness 插件页停用并移除插件。用户数据默认保留在 `~/.hgdb/data`，JDK 缓存默认位于 `~/.hgdb/jdk`；升级和卸载重装可继续复用。
 
-需要连数据一起清理时用 `scripts/uninstall-plugin.sh`。之所以是脚本而不是 `package.json` 钩子：**pnpm 不执行卸载生命周期脚本**（对 pnpm 11.28.5 实测，`preuninstall` / `postuninstall` 均不触发），插件清单也没有可声明的卸载钩子字段。
-
-```bash
-# 只移除插件，数据保留（默认）
-scripts/uninstall-plugin.sh
-
-# 插件 + 数据一起清理
-scripts/uninstall-plugin.sh --purge-data
-
-# 保留 credential.key，只清业务库与运行时缓存
-scripts/uninstall-plugin.sh --purge-data --keep-credentials
-
-# 插件已在界面里删掉，只清数据
-scripts/uninstall-plugin.sh --data-only
-```
-
-几条硬约束，脚本按它们实现：
-
-- **数据先进废纸篓，绝不直接 `rm`**，误操作可从 Finder「放回原处」还原。
-- **服务在运行就拒绝执行**。JVM 启动命令是 `java -Xmx1024m -jar <dataDir>/runtime/<sha256>.jar`，jar 名是内容摘要而非固定文件名，脚本按这个形态识别进程。强行删除会让数据库文件在写入中损坏。
-- **插件移除失败时不动数据**。半删插件 + 清空数据是最坏状态，所以插件这步失败即中止。
-- **`platform.db` 与其 `-wal`/`-shm` 作为一个整体删除**。只删主库会丢掉最新未 checkpoint 的事务。
-- **`credential.key` 决定密码能否解密**。数据源密码以 `enc:v1:` 密文落库，密钥只存在这个文件里；删掉它，重装后所有已存密码都解不开，需要重新录入。
-
-清理范围：`platform.db`(+wal/shm)、`runtime/`、`hgdb-java.log`、`service.lock`、`credential.key`（可选保留）、`~/.hgdb/jdk`。
+需要清空数据时，先退出 Harness，确认 Java 服务已停止，再整体备份数据目录并手动清理。`platform.db`、其 WAL/SHM 文件和 `credential.key` 应成套保留；丢失密钥后，已保存的数据源密码需要重新录入。
 
 ---
 
@@ -299,56 +243,36 @@ scripts/uninstall-plugin.sh --data-only
 
 ### 5.1 密码与凭据
 
-密码有三种放法，按安全程度排序：
+数据库密码通过工作台的数据源表单录入，以 AES-256-GCM 密文存储。密钥 `credential.key`（0600，仅属主可读）默认生成在数据目录，可用 `HGDB_CREDENTIAL_KEY` 覆盖。
 
-```bash
-# 最推荐：启动 Host 前用交互式终端读入，不进命令历史
-read -r -s -p 'Database password: ' HGDB_DB_TEST_PASSWORD
-export HGDB_DB_TEST_PASSWORD
-./scripts/start.sh
-```
-
-zsh 写法：
-
-```bash
-read -r -s 'HGDB_DB_TEST_PASSWORD?Database password: '
-```
-
-其次是在工作台录入，以 AES-256-GCM 密文存储，密钥 `credential.key`（0600，仅属主可读）默认生成在数据目录，可用 `HGDB_CREDENTIAL_KEY` 覆盖。
-
-**不要**把密码写进命令行参数、源码、SQL 文件或聊天。命令行的 `ps` 输出对同机其他用户可见。
-
-更换或丢失 `credential.key` 会导致已有密码无法解密，必须在界面重新录入。
+不要把密码写进命令行参数、源码、SQL 文件或聊天。更换或丢失 `credential.key` 会导致已有密码无法解密，必须在界面重新录入。
 
 ### 5.2 环境变量改动要重启
 
 新增或修改环境变量后必须重启 Host。Java 进程继承的是 Host 启动那一刻的环境，运行中改环境变量不生效。
 
-可覆盖的变量：`HGDB_JAVA_BIN`、`HGDB_JAR_PATH`、`HGDB_DATA_DIR`、`HGDB_JDK_CACHE`、`DSH_HOME`。编译时用 `HGDB_JAVA_HOME` 指定 JDK 17。
+可覆盖的变量：`HGDB_JAVA_BIN`、`HGDB_JAR_PATH`、`HGDB_DATA_DIR`、`HGDB_JDK_CACHE`、`DSH_HOME`。
 
 ### 5.3 数据目录
 
-默认 `.data`，位于 npm 包之外。包含 SQLite 元数据、审计记录、运行中任务的证据、加密密钥。
+默认 `~/.hgdb/data`，位于 npm 包之外。包含 SQLite 元数据、审计记录、运行中任务的证据、加密密钥。
 
-**不要删除 `.data`**。任务证据和审计记录不可重建。需要备份时在服务停止后整体复制。
+**不要直接删除数据目录**。任务证据和审计记录不可重建。需要备份时在服务停止后整体复制。
 
 ### 5.4 修改代码后的构建顺序
 
-只改前端：
+在本仓根目录执行：
 
 ```bash
-cd dsh-plugin && pnpm run build && pnpm test
+pnpm run typecheck
+pnpm run build
+node scripts/verify-service.mjs
+pnpm pack
 ```
 
-只改后端：
+重新安装构建后的插件包并启用。已启动的 JVM 不会热加载新 JAR；更新 Java 服务后须重启插件。
 
-```bash
-./scripts/build-java.sh -q -o -pl hgdb-boot -am -DskipTests package
-```
-
-两者都改，按 2.2 的完整顺序。构建完必须重启 Host——**已启动的 JVM 用的是它启动时校验过的 JAR 副本**，不会热加载新包。
-
-改插件前端后还要注意：`dsh-plugin/dist` 不在版本控制内，`git switch` 到其他分支后不会自动更新。切换分支后要重新 `pnpm run build`，否则跑的是上一个分支的产物。
+`dist/` 是随仓库维护的发行产物，修改前端或 Host 后须将对应源码与构建产物一并提交。
 
 ### 5.5 进程看护与残留
 
@@ -356,15 +280,15 @@ Host 以监督者身份管理 JVM。健康运行后异常退出会按 1s、2s、
 
 启动阶段就失败的情况（JAR 摘要不符、JDK 缺失、就绪超时）**不自动重试**，避免坏安装无意义空转。
 
-若启动提示「数据目录已有运行中的服务」，说明有残留 JVM 仍持有 `.data/service.lock`：
+若启动提示「数据目录已有运行中的服务」，说明有残留 JVM 仍持有 `~/.hgdb/data/service.lock`：
 
 ```bash
-lsof -nP .data/service.lock
+lsof -nP ~/.hgdb/data/service.lock
 ```
 
 定位进程后终止即可，再重新启动。
 
-整机重启后仍需手动执行 `./scripts/start.sh`。登录链接含临时令牌，只有启动终端能打印，做成后台自启无法安全交付该链接。
+整机重启后打开 Harness，并保持插件启用；Java 服务随插件启动。
 
 ### 5.6 已知边界
 
@@ -377,32 +301,13 @@ lsof -nP .data/service.lock
 
 ## 六、验证
 
-后端全量测试与打包：
+在仓库根目录执行类型检查、构建和随包 Java 服务校验：
 
 ```bash
-./scripts/build-java.sh -q -o test package
-```
-
-前端类型检查与测试：
-
-```bash
-cd dsh-plugin
-pnpm run build
 pnpm run typecheck
-pnpm test
+pnpm run build
+node scripts/verify-service.mjs
+pnpm pack
 ```
 
-JAR 内容校验（防止 BOM 静默覆盖锁定版本）：
-
-```bash
-python3 scripts/verify-jar.py
-```
-
-针对运行中服务的冒烟测试，把启动终端里的完整登录链接放进 `HGDB_DSH_URL`：
-
-```bash
-node scripts/smoke-profile.mjs
-unset HGDB_DSH_URL
-```
-
-冒烟只写入少量候选与审计元数据，不连接数据库、不执行 DDL。
+安装包须包含 `dist/`、语言资源、预设配置、`runtime/hgdb-service.jar` 及其校验清单。打包后在独立 Harness profile 中安装，验证插件启停、SQLite 初始化、各页签展示、SQL 改写及卸载重装后的数据保留。

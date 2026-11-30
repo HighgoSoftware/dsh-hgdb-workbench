@@ -75,9 +75,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/1620404793/dsh-hgdb-workbench.git"
+    "url": "https://github.com/HighgoSoftware/dsh-hgdb-workbench.git"
   },
-  "homepage": "https://github.com/1620404793/dsh-hgdb-workbench#readme",
+  "homepage": "https://github.com/HighgoSoftware/dsh-hgdb-workbench#readme",
   "keywords": [
     "deepseek-harness",
     "dsh-plugin",
