@@ -2,7 +2,7 @@
   "name": "dsh-hgdb-workbench",
   "version": "0.1.1",
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "main": "./dist/host.js",
   "exports": {
     ".": "./dist/host.js",
@@ -51,6 +51,7 @@
   "description": "HGDB database workbench for DeepSeek Harness.",
   "private": false,
   "files": [
+    "LICENSE",
     "dist/host.js",
     "dist/tools.js",
     "dist/client.js",
